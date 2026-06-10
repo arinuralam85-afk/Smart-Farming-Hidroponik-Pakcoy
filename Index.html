@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Farming Pakcoy - Professional Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=300;400;500;600;700&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; }
+        .loading-hide { opacity: 0; pointer-events: none; transition: all 0.8s ease; }
+    </style>
+</head>
+<body class="text-slate-700 min-h-screen overflow-x-hidden">
+
+    <div id="loadingScreen" class="fixed inset-0 z-50 flex flex-col justify-center items-center bg-[#f8fafc] transition-all duration-1000">
+        <div class="relative flex flex-col items-center">
+            <div class="absolute -inset-1 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 blur-xl opacity-30 animate-pulse w-32 h-32"></div>
+            <div class="relative bg-white border border-slate-100 rounded-full p-8 flex items-center justify-center w-32 h-32 shadow-xl">
+                <i class="fa-solid fa-seedling text-5xl text-emerald-500 animate-bounce"></i>
+            </div>
+            <h1 class="mt-8 text-3xl font-extrabold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-600 uppercase text-center px-4">
+                Smart Farming Pakcoy
+            </h1>
+            <p class="text-slate-400 text-sm mt-2 tracking-widest uppercase font-medium">Sistem IoT & Otomatisasi Akurat</p>
+            <div class="w-64 bg-slate-200 h-1.5 rounded-full mt-12 overflow-hidden p-[1px]">
+                <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 rounded-full transition-all duration-[1000ms] ease-out" id="loadingProgress"></div>
+            </div>
+            <span class="text-xs text-emerald-600/80 mt-3 font-mono tracking-widest" id="loadingText">INITIALIZING SYSTEM...</span>
+        </div>
+    </div>
+
+    <div class="max-w-[1600px] mx-auto p-4 lg:p-8 space-y-6">
+        
+        <header class="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white border border-slate-100 rounded-2xl p-6 shadow-sm gap-4">
+            <div>
+                <div class="flex items-center gap-3">
+                    <span class="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100 shadow-sm">
+                        <i class="fa-solid fa-leaf text-xl"></i>
+                    </span>
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800 tracking-tight">Hydroponic Ecosystem</h2>
+                        <p class="text-slate-400 text-xs mt-0.5">Real-time telemetry and advanced automation node monitoring.</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-start sm:justify-end">
+                <div class="flex items-center gap-3 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100 text-xs font-mono text-slate-600">
+                    <i class="fa-solid fa-wifi text-emerald-500 text-sm"></i>
+                    <div>
+                        <span class="text-slate-400 block text-[9px] uppercase tracking-wider font-semibold">Wi-Fi Network</span>
+                        <span id="wifiSSID" class="font-bold text-slate-700">Connecting...</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100 text-xs font-mono text-slate-600">
+                    <i class="fa-solid fa-network-wired text-cyan-500 text-sm"></i>
+                    <div>
+                        <span class="text-slate-400 block text-[9px] uppercase tracking-wider font-semibold">Node IP</span>
+                        <span id="wifiIP" class="font-bold text-slate-700">0.0.0.0</span>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-3 bg-slate-50 pl-4 pr-2 py-1.5 rounded-xl border border-slate-100 ml-0 sm:ml-auto lg:ml-0">
+                    <div class="flex items-center gap-2">
+                        <div class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping" id="statusDot"></div>
+                        <span class="text-xs font-bold tracking-wider text-slate-600 font-mono" id="statusText">DISCONNECTED</span>
+                    </div>
+                    <button id="btnMQTT" onclick="toggleMQTTConnection()" class="ml-2 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5 uppercase tracking-wider">
+                        <i id="btnIcon" class="fa-solid fa-play"></i> <span id="btnText">Connect</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <section class="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-6">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-100 pb-4">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-calendar-day text-emerald-500"></i> Kontrol Fase Pertumbuhan Pakcoy
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Pilih fase aktif saat ini untuk memulai pelacakan otomatis hari tumbuh tanaman dan sinkronisasi ke alat.</p>
+                </div>
+                <div id="countdownBox" class="hidden bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-2 flex items-center gap-3 text-emerald-800 font-mono text-sm shadow-inner animate-fade-in">
+                    <i class="fa-solid fa-clock text-emerald-600 animate-spin" style="animation-duration: 4s;"></i>
+                    <span>Menuju Fase Berikutnya: <strong id="countdownTimer" class="font-bold text-emerald-700">00d 00h 00m 00s</strong></span>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <button onclick="setGrowthPhase('awal')" id="btnPhaseAwal" class="flex flex-col justify-between text-left p-4 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/70 transition-all duration-200 shadow-sm relative overflow-hidden group">
+                    <div>
+                        <span class="text-[10px] font-mono tracking-wider font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-100 uppercase">Fase 1 (1-7 HST)</span>
+                        <h4 class="text-base font-bold text-slate-700 mt-2">Vegetatif Awal</h4>
+                    </div>
+                    <div class="flex justify-between items-center w-full mt-4 text-xs text-slate-400 font-medium font-mono">
+                        <span>Target: 400-600 PPM</span>
+                        <span>7 Hari</span>
+                    </div>
+                </button>
+
+                <button onclick="setGrowthPhase('tengah')" id="btnPhaseTengah" class="flex flex-col justify-between text-left p-4 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/70 transition-all duration-200 shadow-sm relative overflow-hidden group">
+                    <div>
+                        <span class="text-[10px] font-mono tracking-wider font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded border border-teal-100 uppercase">Fase 2 (8-21 HST)</span>
+                        <h4 class="text-base font-bold text-slate-700 mt-2">Vegetatif Tengah</h4>
+                    </div>
+                    <div class="flex justify-between items-center w-full mt-4 text-xs text-slate-400 font-medium font-mono">
+                        <span>Target: 800-1000 PPM</span>
+                        <span>14 Hari</span>
+                    </div>
+                </button>
+
+                <button onclick="setGrowthPhase('akhir')" id="btnPhaseAkhir" class="flex flex-col justify-between text-left p-4 rounded-xl border border-slate-100 bg-slate-50 hover:bg-slate-100/70 transition-all duration-200 shadow-sm relative overflow-hidden group">
+                    <div>
+                        <span class="text-[10px] font-mono tracking-wider font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 uppercase">Fase 3 (22-40 HST)</span>
+                        <h4 class="text-base font-bold text-slate-700 mt-2">Vegetatif Akhir</h4>
+                    </div>
+                    <div class="flex justify-between items-center w-full mt-4 text-xs text-slate-400 font-medium font-mono">
+                        <span>Target: 1100-1400 PPM</span>
+                        <span>18 Hari</span>
+                    </div>
+                </button>
+            </div>
+        </section>
+        
+        <section class="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-paper-plane text-sky-500"></i> Pengaturan Notifikasi Telegram Bot
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Ubah token bot dan ID penerima notifikasi secara real-time tanpa flash ulang alat.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Bot Token Telegram</label>
+                    <input type="text" id="inputTokenBot" placeholder="Masukkan Token Bot (Contoh: 123456:ABCxxx)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-400 tracking-wider mb-2">Chat ID / ID Pengguna</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="inputChatId" placeholder="Masukkan Chat ID Anda (Contoh: 987654321)" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-mono">
+                        <button onclick="simpanKonfigurasiTelegram()" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all uppercase tracking-wider">Simpan</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div class="bg-white border border-slate-100 hover:shadow-md transition-all rounded-2xl p-6 relative overflow-hidden group shadow-sm">
+                <div class="absolute top-0 right-0 p-4 text-7xl font-black text-slate-50/80 group-hover:scale-105 transition-transform font-mono select-none">TDS</div>
+                <div class="flex justify-between items-start relative z-10">
+                    <span class="px-2.5 py-1 text-xs bg-amber-50 text-amber-700 font-bold font-mono rounded-lg border border-amber-100 uppercase tracking-wider" id="modePlant">WAIT...</span>
+                    <span class="p-2 bg-amber-50 text-amber-600 rounded-lg"><i class="fa-solid fa-flask-vial"></i></span>
+                </div>
+                <div class="mt-8 relative z-10">
+                    <h4 class="text-slate-400 text-xs uppercase tracking-wider font-bold">Nutrisi Terlarut</h4>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span class="text-5xl font-extrabold text-slate-800 tracking-tight font-mono" id="valTDS">0</span>
+                        <span class="text-slate-400 text-sm font-semibold uppercase">ppm</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border border-slate-100 hover:shadow-md transition-all rounded-2xl p-6 relative overflow-hidden group shadow-sm">
+                <div class="absolute top-0 right-0 p-4 text-7xl font-black text-slate-50/80 group-hover:scale-105 transition-transform font-mono select-none">PH</div>
+                <div class="flex justify-between items-start relative z-10">
+                    <span class="px-2.5 py-1 text-xs bg-emerald-50 text-emerald-700 font-bold font-mono rounded-lg border border-emerald-100 uppercase tracking-wider">Kadar Asam</span>
+                    <span class="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><i class="fa-solid fa-droplet"></i></span>
+                </div>
+                <div class="mt-8 relative z-10">
+                    <h4 class="text-slate-400 text-xs uppercase tracking-wider font-bold">Keasaman Air</h4>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span class="text-5xl font-extrabold text-slate-800 tracking-tight font-mono" id="valPH">0.00</span>
+                        <span class="text-slate-400 text-sm font-semibold">pH</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border border-slate-100 hover:shadow-md transition-all rounded-2xl p-6 relative overflow-hidden group shadow-sm">
+                <div class="absolute top-0 right-0 p-4 text-7xl font-black text-slate-50/80 group-hover:scale-105 transition-transform font-mono select-none">NTU</div>
+                <div class="flex justify-between items-start relative z-10">
+                    <span class="px-2.5 py-1 text-xs bg-blue-50 text-blue-700 font-bold font-mono rounded-lg border border-blue-100 uppercase tracking-wider" id="statusNTUTeks">WAIT...</span>
+                    <span class="p-2 bg-blue-50 text-blue-600 rounded-lg"><i class="fa-solid fa-eye-slash"></i></span>
+                </div>
+                <div class="mt-8 relative z-10">
+                    <h4 class="text-slate-400 text-xs uppercase tracking-wider font-bold">Kekeruhan Air</h4>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span class="text-5xl font-extrabold text-slate-800 tracking-tight font-mono" id="valNTU">0.0</span>
+                        <span class="text-slate-400 text-sm font-semibold">NTU</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm space-y-3">
+                <h3 class="text-xs font-bold uppercase text-slate-400 tracking-tight flex items-center gap-2 mb-1">
+                    <i class="fa-solid fa-gears text-emerald-500"></i> Aktuator & Dosing Status
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
+                    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all" id="cardDoseNutrisi">
+                        <div class="flex items-center gap-3">
+                            <span id="iconDoseNutrisi" class="p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm"><i class="fa-solid fa-bottle-droplet"></i></span>
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Dosing Nutrisi (A+B)</p>
+                                <p class="text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider" id="lblDoseNutrisi">OFFLINE</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all" id="cardDosePHUp">
+                        <div class="flex items-center gap-3">
+                            <span id="iconDosePHUp" class="p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm"><i class="fa-solid fa-arrow-up-from-water-pump"></i></span>
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Dosing pH UP (Basa)</p>
+                                <p class="text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider" id="lblDosePHUp">OFFLINE</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all" id="cardDosePHDown">
+                        <div class="flex items-center gap-3">
+                            <span id="iconDosePHDown" class="p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm"><i class="fa-solid fa-arrow-down-long"></i></span>
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Dosing pH DOWN (Asam)</p>
+                                <p class="text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider" id="lblDosePHDown">OFFLINE</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all" id="cardPompa">
+                        <div class="flex items-center gap-3">
+                            <span id="iconPompa" class="p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm"><i class="fa-solid fa-pump-soap"></i></span>
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Pompa Utama Air</p>
+                                <p class="text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider" id="lblPompa">OFFLINE</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all" id="cardAerator">
+                        <div class="flex items-center gap-3">
+                            <span id="iconAerator" class="p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm"><i class="fa-solid fa-wind"></i></span>
+                            <div>
+                                <p class="text-sm font-bold text-slate-700">Sistem Aerator</p>
+                                <p class="text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider" id="lblAerator">OFFLINE</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border border-slate-100 rounded-2xl p-6 shadow-sm lg:col-span-2 flex flex-col justify-between">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xs font-bold uppercase text-slate-400 tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-chart-line text-emerald-500"></i> Grafik Analitik Telemetri Air
+                    </h3>
+                    <span class="text-[10px] font-bold font-mono px-2.5 py-1 bg-emerald-50 text-emerald-600 rounded-md border border-emerald-100 tracking-wider">LIVE STREAMING</span>
+                </div>
+                <div class="w-full h-64 md:h-full max-h-[310px]">
+                    <canvas id="telemetryChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION & STATE ---
+        const PHASE_CONFIG = {
+            awal:   { label: "Vegetatif Awal",   days: 7,  next: "tengah" },
+            tengah: { label: "Vegetatif Tengah", days: 14, next: "akhir"  },
+            akhir:  { label: "Vegetatif Akhir",  days: 18, next: null     }
+        };
+
+        const MQTT_CONFIG = {
+            BROKER_IP: "192.168.1.19",
+            PORT: 9001,
+            TOPIC_TELEMETRY: "pakcoy/telemetry",
+            TOPIC_CONTROL: "pakcoy/control/mode",
+            TOPIC_CONFIG_TOKEN: "pakcoy/config/telegram_token",
+            TOPIC_CONFIG_CHATID: "pakcoy/config/chat_id",
+            CLIENT_ID: "web_dash_pakcoy_" + Math.random().toString(16).substr(2, 8)
+        };
+
+        let mqttClientInstance = null;
+        let isReconnecting = false;
+        let userIntentDisconnected = true; // Default awal terputus sampai user menekan Connect
+        let activePhase = null;
+        let countdownInterval = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const progress = document.getElementById('loadingProgress');
+            const txt = document.getElementById('loadingText');
+            const screen = document.getElementById('loadingScreen');
+
+            setTimeout(() => { progress.style.width = '50%'; txt.innerText = 'PREPARING DASHBOARD UI...'; }, 200);
+            setTimeout(() => { progress.style.width = '100%'; txt.innerText = 'SYSTEM READY!'; }, 700);
+            
+            setTimeout(() => {
+                screen.classList.add('loading-hide');
+                const savedPhase = localStorage.getItem('pakcoy_active_phase');
+                const savedEndTime = localStorage.getItem('pakcoy_phase_endtime');
+                if(savedPhase && savedEndTime) {
+                    resumeGrowthPhase(savedPhase, parseInt(savedEndTime));
+                }
+                
+                // Ambil data token/chat id yang tersimpan di browser jika ada
+                if(localStorage.getItem('pakcoy_tg_token')) document.getElementById('inputTokenBot').value = localStorage.getItem('pakcoy_tg_token');
+                if(localStorage.getItem('pakcoy_tg_chatid')) document.getElementById('inputChatId').value = localStorage.getItem('pakcoy_tg_chatid');
+                
+                // Mulai otomatis koneksi ke broker
+                userIntentDisconnected = false;
+                initMQTT(); 
+            }, 1200);
+        });
+
+        function resumeGrowthPhase(phaseKey, endTime) {
+            if (endTime > Date.now()) {
+                startCountdownEngine(phaseKey, endTime);
+            } else {
+                localStorage.removeItem('pakcoy_active_phase');
+                localStorage.removeItem('pakcoy_phase_endtime');
+            }
+        }
+
+        // Temukan fungsi setGrowthPhase di dashboard Anda dan perbaiki bagian pengiriman pesannya
+function setGrowthPhase(phaseKey) {
+    if(!PHASE_CONFIG[phaseKey]) return;
+    
+    const durationMs = PHASE_CONFIG[phaseKey].days * 24 * 60 * 60 * 1000;
+    const endTime = Date.now() + durationMs;
+
+    localStorage.setItem('pakcoy_active_phase', phaseKey);
+    localStorage.setItem('pakcoy_phase_endtime', endTime);
+
+    if (mqttClientInstance && mqttClientInstance.isConnected()) {
+        let payloadCmd = "";
+        // Samakan string ini dengan yang ada di callbackMQTT ESP32
+        if (phaseKey === 'awal') payloadCmd = "VEG_AWAL";
+        else if (phaseKey === 'tengah') payloadCmd = "VEG_MIN";
+        else if (phaseKey === 'akhir') payloadCmd = "VEG_MAX";
+
+        // PERBAIKAN: Kirim teks mentah, bukan JSON stringify
+        const message = new Paho.MQTT.Message(payloadCmd);
+        message.destinationName = MQTT_CONFIG.TOPIC_CONTROL; 
+        message.retained = true; 
+        message.qos = 1; 
+        
+        try {
+            mqttClientInstance.send(message);
+            console.log("MQTT Perintah Terkirim:", payloadCmd);
+        } catch (error) {
+            console.error("Gagal kirim MQTT:", error);
+        }
+    } else {
+        alert("Peringatan: Dashboard belum terhubung ke MQTT Broker.");
+    }
+
+    startCountdownEngine(phaseKey, endTime);
+}
+
+
+        function startCountdownEngine(phaseKey, endTime) {
+            activePhase = phaseKey;
+            clearInterval(countdownInterval);
+
+            document.getElementById('btnPhaseAwal').className = getButtonClass(phaseKey === 'awal', 'amber');
+            document.getElementById('btnPhaseTengah').className = getButtonClass(phaseKey === 'tengah', 'teal');
+            document.getElementById('btnPhaseAkhir').className = getButtonClass(phaseKey === 'akhir', 'indigo');
+
+            const countdownBox = document.getElementById('countdownBox');
+            const timerDisplay = document.getElementById('countdownTimer');
+            countdownBox.classList.remove('hidden');
+
+            countdownInterval = setInterval(() => {
+                const timeLeft = endTime - Date.now();
+                if (timeLeft <= 0) {
+                    clearInterval(countdownInterval);
+                    handlePhaseTransition(phaseKey);
+                    return;
+                }
+                const days = Math.floor(timeLeft / (1000 * 60 * 60 * 24));
+                const hours = Math.floor((timeLeft % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const minutes = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((timeLeft % (1000 * 60)) / 1000);
+                timerDisplay.innerText = `${days}d ${hours}h ${minutes}m ${seconds}s`;
+            }, 1000);
+        }
+
+        function handlePhaseTransition(currentPhaseKey) {
+            const nextPhase = PHASE_CONFIG[currentPhaseKey].next;
+            if(nextPhase) {
+                alert(`Fase [${PHASE_CONFIG[currentPhaseKey].label}] Selesai! Beralih ke [${PHASE_CONFIG[nextPhase].label}].`);
+                setGrowthPhase(nextPhase);
+            } else {
+                document.getElementById('countdownTimer').innerText = "Siap Panen!";
+                alert("Siklus Penanaman Pakcoy Selesai (Siap Panen)!");
+                localStorage.removeItem('pakcoy_active_phase');
+                localStorage.removeItem('pakcoy_phase_endtime');
+            }
+        }
+
+        function getButtonClass(isActive, themeColor) {
+            const base = "flex flex-col justify-between text-left p-4 rounded-xl border transition-all duration-200 shadow-sm relative overflow-hidden group ";
+            if(isActive) {
+                if(themeColor === 'amber') return base + "border-amber-400 bg-amber-50/50 ring-2 ring-amber-500/20";
+                if(themeColor === 'teal') return base + "border-teal-400 bg-teal-50/50 ring-2 ring-teal-500/20";
+                if(themeColor === 'indigo') return base + "border-indigo-400 bg-indigo-50/50 ring-2 ring-indigo-500/20";
+            }
+            return base + "border-slate-100 bg-slate-50 hover:bg-slate-100/70";
+        }
+
+        // --- CHART JS SETUP ---
+        const ctx = document.getElementById('telemetryChart').getContext('2d');
+        const maxDataPoints = 15;
+        const chartData = {
+            labels: [],
+            datasets: [
+                { label: 'TDS (PPM)', borderColor: '#d97706', backgroundColor: 'rgba(217, 119, 6, 0.02)', data: [], borderWidth: 3, tension: 0.3, yAxisID: 'yTDS', fill: true },
+                { label: 'pH Level', borderColor: '#059669', backgroundColor: 'transparent', data: [], borderWidth: 3, tension: 0.3, yAxisID: 'yPH' }
+            ]
+        };
+
+        const telemetryChart = new Chart(ctx, {
+            type: 'line',
+            data: chartData,
+            options: {
+                animation: {
+                    duration: 1000, // Durasi animasi saat update
+                    easing: 'easeOutQuart' // Jenis easing animasi
+                },
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: 'Grafik Telemetri Real-time',
+                        color: '#475569', // slate-600
+                        font: {
+                            size: 16,
+                            weight: '600', // semi-bold
+                            family: 'Plus Jakarta Sans'
+                        }
+                    },
+                    legend: {
+                        labels: {
+                            color: '#64748b', // slate-500
+                            font: { family: 'Plus Jakarta Sans', weight: 500 }
+                        }
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                        backgroundColor: 'rgba(30,41,59,0.9)', // dark slate for tooltip background
+                        titleColor: '#f8fafc', // light text
+                        bodyColor: '#cbd5e1', // lighter text
+                        borderColor: '#334155', // slate-700
+                        borderWidth: 1,
+                        cornerRadius: 8,
+                        padding: 10,
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: '#f1f5f9', drawBorder: false }, // lighter grid, no border
+                        ticks: { color: '#94a3b8', font: { family: 'Plus Jakarta Sans' } }
+                    },
+                    yTDS: {
+                        type: 'linear',
+                        position: 'left',
+                        grid: { color: '#e2e8f0', drawBorder: false }, // lighter grid, no border
+                        min: 0, max: 1500,
+                        ticks: { color: '#d97706', font: { weight: 'bold' } }
+                    },
+                    yPH: {
+                        type: 'linear',
+                        position: 'right',
+                        grid: { drawOnChartArea: false, drawBorder: false }, // no grid lines or border
+                        min: 0, max: 14,
+                        ticks: { color: '#059669', font: { weight: 'bold' } }
+                    }
+                }
+            }
+        });
+
+        function addChartData(timeStr, tds, ph) {
+            if(chartData.labels.length >= maxDataPoints) {
+                chartData.labels.shift();
+                chartData.datasets[0].data.shift();
+                chartData.datasets[1].data.shift();
+            }
+            chartData.labels.push(timeStr);
+            chartData.datasets[0].data.push(tds);
+            chartData.datasets[1].data.push(ph);
+            telemetryChart.update();
+        }
+
+        // --- MQTT ENGINE ---
+        function initMQTT(){
+            if (userIntentDisconnected) return;
+            if (mqttClientInstance !== null) {
+                try { mqttClientInstance.disconnect(); } catch(e) {}
+            }
+
+            try {
+                mqttClientInstance = new Paho.MQTT.Client(MQTT_CONFIG.BROKER_IP, Number(MQTT_CONFIG.PORT), "", MQTT_CONFIG.CLIENT_ID);
+                
+                mqttClientInstance.onConnectionLost = (responseObject) => {
+                    updateConnectionUI(false);
+                    if (responseObject.errorCode !== 0 && !userIntentDisconnected) {
+                        triggerReconnection();
+                    }
+                };
+
+                mqttClientInstance.onMessageArrived = (message) => {
+                    try {
+                        let payloadText = message.payloadString;
+                        if (!payloadText && message.payloadBytes) {
+                            payloadText = new TextDecoder("utf-8").decode(message.payloadBytes);
+                        }
+                        if (!payloadText || payloadText.trim() === "") return;
+                        
+                        const data = JSON.parse(payloadText);
+                        
+                        const parsedTDS = data.tds !== undefined ? parseInt(data.tds) : 0;
+                        const parsedPH  = data.ph !== undefined ? parseFloat(data.ph) : 0.0;
+                        const parsedNTU = data.ntu !== undefined ? parseFloat(data.ntu) : 0.0;
+
+                        document.getElementById('valTDS').innerText = parsedTDS;
+                        document.getElementById('valPH').innerText = parsedPH.toFixed(2);
+                        document.getElementById('valNTU').innerText = parsedNTU.toFixed(1);
+                        updateNTUStatusUI(data.status_ntu); // Panggil fungsi baru untuk update status NTU
+                        document.getElementById('modePlant').innerText = data.mode ?? "N/A";
+
+                        document.getElementById('wifiSSID').innerText = data.wifi_ssid ?? "UNKNOWN SSID";
+                        document.getElementById('wifiIP').innerText = data.wifi_ip ?? "0.0.0.0";
+
+                        // Update Aktuator Berdasarkan Logika atau Payload Hardware
+                        updateActuatorUI('cardDoseNutrisi', 'iconDoseNutrisi', 'lblDoseNutrisi', data.dosing_nutrisi, 'DOSING', 'STANDBY', 'amber');
+                        updateActuatorUI('cardDosePHUp', 'iconDosePHUp', 'lblDosePHUp', data.dosing_ph_up, 'DOSING', 'STANDBY', 'emerald');
+                        updateActuatorUI('cardDosePHDown', 'iconDosePHDown', 'lblDosePHDown', data.dosing_ph_down, 'DOSING', 'STANDBY', 'rose');
+                        updateActuatorUI('cardPompa', 'iconPompa', 'lblPompa', data.pompa_utama, 'ACTIVE', 'STANDBY', 'cyan');
+                        updateActuatorUI('cardAerator', 'iconAerator', 'lblAerator', data.aerator, 'RUNNING', 'STANDBY', 'indigo');
+
+                        // Tambahkan data ke Chart
+                        const now = new Date();
+                        const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+                        addChartData(timeStr, parsedTDS, parsedPH);
+
+                    } catch (err) {
+                        console.error("Gagal parsing JSON data telemetri:", err);
+                    }
+                };
+
+                const connectOptions = {
+                    timeout: 5,
+                    keepAliveInterval: 10,
+                    cleanSession: true,
+                    onSuccess: () => {
+                        isReconnecting = false;
+                        updateConnectionUI(true);
+                        mqttClientInstance.subscribe(MQTT_CONFIG.TOPIC_TELEMETRY, { qos: 0 });
+                        console.log("Terhubung ke MQTT Broker & Subscribe Sukses");
+                    },
+                    onFailure: (err) => {
+                        console.error("Gagal terhubung ke broker:", err);
+                        updateConnectionUI(false);
+                        triggerReconnection();
+                    }
+                };
+
+                mqttClientInstance.connect(connectOptions);
+
+            } catch (e) {
+                console.error("Inisiasi client MQTT gagal:", e);
+            }
+        }
+
+        function triggerReconnection() {
+            if (isReconnecting || userIntentDisconnected) return;
+            isReconnecting = true;
+            document.getElementById('statusText').innerText = "RECONNECTING...";
+            setTimeout(() => {
+                if(!userIntentDisconnected) initMQTT();
+            }, 5000);
+        }
+
+        function toggleMQTTConnection() {
+            if (mqttClientInstance && mqttClientInstance.isConnected()) {
+                userIntentDisconnected = true;
+                try { mqttClientInstance.disconnect(); } catch(e){}
+                updateConnectionUI(false);
+            } else {
+                userIntentDisconnected = false;
+                document.getElementById('statusText').innerText = "CONNECTING...";
+                initMQTT();
+            }
+        }
+
+        function updateConnectionUI(isConnected) {
+            const dot = document.getElementById('statusDot');
+            const txt = document.getElementById('statusText');
+            const btnText = document.getElementById('btnText');
+            const btnIcon = document.getElementById('btnIcon');
+            const btn = document.getElementById('btnMQTT');
+
+            if (isConnected) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
+                txt.innerText = "CONNECTED";
+                txt.className = "text-xs font-bold tracking-wider text-emerald-600 font-mono";
+                btnText.innerText = "Disconnect";
+                btnIcon.className = "fa-solid fa-stop";
+                btn.className = "ml-2 px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5 uppercase tracking-wider";
+            } else {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-ping";
+                txt.innerText = userIntentDisconnected ? "DISCONNECTED" : "LOST CONNECTION";
+                txt.className = "text-xs font-bold tracking-wider text-red-500 font-mono";
+                btnText.innerText = "Connect";
+                btnIcon.className = "fa-solid fa-play";
+                btn.className = "ml-2 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition-all flex items-center gap-1.5 uppercase tracking-wider";
+                
+                // Set text status hardware menjadi Offline saat diskonek
+                document.getElementById('wifiSSID').innerText = "Offline";
+                document.getElementById('wifiIP').innerText = "0.0.0.0";
+            }
+        }
+
+        function updateActuatorUI(cardId, iconId, labelId, statusValue, activeText, standbyText, colorTheme) {
+            const card = document.getElementById(cardId);
+            const icon = document.getElementById(iconId);
+            const label = document.getElementById(labelId);
+
+            if (!card || !icon || !label) return;
+
+            const isActuatorActive = (Number(statusValue) === 1);
+
+            if (isActuatorActive) {
+                label.innerText = activeText;
+                if(colorTheme === 'amber') {
+                    card.className = "flex items-center justify-between p-3.5 bg-amber-50 rounded-xl border border-amber-200 transition-all shadow-inner";
+                    icon.className = "p-2.5 bg-white border border-amber-300 text-amber-600 rounded-xl shadow-sm animate-pulse"; // Changed to animate-pulse for consistency
+                    label.className = "text-[11px] text-amber-600 font-mono font-bold uppercase tracking-wider";
+                } else if(colorTheme === 'emerald') {
+                    card.className = "flex items-center justify-between p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 transition-all shadow-inner";
+                    icon.className = "p-2.5 bg-white border border-emerald-300 text-emerald-600 rounded-xl shadow-sm animate-pulse"; // Added animation
+                    label.className = "text-[11px] text-emerald-600 font-mono font-bold uppercase tracking-wider";
+                } else if(colorTheme === 'rose') {
+                    card.className = "flex items-center justify-between p-3.5 bg-rose-50 rounded-xl border border-rose-200 transition-all shadow-inner";
+                    icon.className = "p-2.5 bg-white border border-rose-300 text-rose-600 rounded-xl shadow-sm animate-pulse"; // Added animation
+                    label.className = "text-[11px] text-rose-600 font-mono font-bold uppercase tracking-wider";
+                } else if(colorTheme === 'cyan') {
+                    card.className = "flex items-center justify-between p-3.5 bg-cyan-50 rounded-xl border border-cyan-200 transition-all shadow-inner";
+                    icon.className = "p-2.5 bg-white border border-cyan-300 text-cyan-600 rounded-xl shadow-sm animate-pulse";
+                    label.className = "text-[11px] text-cyan-600 font-mono font-bold uppercase tracking-wider";
+                } else if(colorTheme === 'indigo') {
+                    card.className = "flex items-center justify-between p-3.5 bg-indigo-50 rounded-xl border border-indigo-200 transition-all shadow-inner";
+                    icon.className = "p-2.5 bg-white border border-indigo-300 text-indigo-600 rounded-xl shadow-sm";
+                    label.className = "text-[11px] text-indigo-600 font-mono font-bold uppercase tracking-wider";
+                }
+            } else {
+                label.innerText = standbyText;
+                card.className = "flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100 transition-all";
+                icon.className = "p-2.5 bg-white border border-slate-200 text-slate-400 rounded-xl shadow-sm";
+                // Remove animation classes when inactive
+                icon.classList.remove('animate-spin', 'animate-pulse');
+                label.className = "text-[11px] text-slate-400 font-mono font-medium uppercase tracking-wider";
+            }
+        }
+
+        // Fungsi baru untuk memperbarui tampilan status NTU
+        function updateNTUStatusUI(status) {
+            const element = document.getElementById('statusNTUTeks');
+            if (!element) return;
+
+            // Reset classes
+            element.className = "px-2.5 py-1 text-xs font-bold font-mono rounded-lg border uppercase tracking-wider ";
+            element.innerText = status ?? "UNKNOWN";
+
+            if (status === "JERNIH") {
+                element.classList.add("bg-emerald-50", "text-emerald-700", "border-emerald-100");
+            } else if (status === "K.RINGAN") {
+                element.classList.add("bg-amber-50", "text-amber-700", "border-amber-100");
+            } else if (status === "K.BERAT") {
+                element.classList.add("bg-rose-50", "text-rose-700", "border-rose-100", "animate-pulse"); // Add pulse for critical status
+            } else { // Default or UNKNOWN
+                element.classList.add("bg-blue-50", "text-blue-700", "border-blue-100");
+            }
+        }
+
+        // --- TELEGRAM CONFIG TRANSMITTER ---
+        function simpanKonfigurasiTelegram() {
+            const token = document.getElementById('inputTokenBot').value.trim();
+            const chatId = document.getElementById('inputChatId').value.trim();
+
+            if(!token || !chatId) {
+                alert("Harap isi Token Bot dan Chat ID sebelum menyimpan.");
+                return;
+            }
+
+            // Simpan di local browser agar tidak hilang saat reload
+            localStorage.setItem('pakcoy_tg_token', token);
+            localStorage.setItem('pakcoy_tg_chatid', chatId);
+
+            if (mqttClientInstance && mqttClientInstance.isConnected()) {
+                try {
+                    // Kirim Token Bot via MQTT
+                    const msgToken = new Paho.MQTT.Message(token);
+                    msgToken.destinationName = MQTT_CONFIG.TOPIC_CONFIG_TOKEN;
+                    msgToken.retained = true;
+                    msgToken.qos = 1;
+                    mqttClientInstance.send(msgToken);
+
+                    // Kirim Chat ID via MQTT
+                    const msgChatId = new Paho.MQTT.Message(chatId);
+                    msgChatId.destinationName = MQTT_CONFIG.TOPIC_CONFIG_CHATID;
+                    msgChatId.retained = true;
+                    msgChatId.qos = 1;
+                    mqttClientInstance.send(msgChatId);
+
+                    alert("Konfigurasi Telegram tersimpan secara lokal dan berhasil dipublikasikan ke perangkat IoT!");
+                } catch(e) {
+                    console.error("Gagal mengirim konfigurasi Telegram via MQTT:", e);
+                    alert("Gagal mengirim konfigurasi ke alat.");
+                }
+            } else {
+                alert("Konfigurasi tersimpan di browser, tetapi gagal dikirim ke alat karena status MQTT DISCONNECTED.");
+            }
+        }
+    </script>
+</body>
+</html>
